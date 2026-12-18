@@ -20,7 +20,7 @@
 #include <iostream>
 #include "Character/character.h"
 using namespace std;
-int ExitProgram(int continuer, Mix_Music *musique, FreeFlyCamera *camera);
+int ExitProgram(Mix_Music *musique, FreeFlyCamera *camera);
 bool toggleMusic(bool musicIsPlaying);
 
 //TODO: For resources allocated by the application, see if static textures are only loaded once or if its are loaded each time
@@ -82,85 +82,88 @@ int main(int argc, char **argv)
 	if (musique == NULL)
     	printf("%s", Mix_GetError());
 	int playingMusic = Mix_PlayMusic(musique, -1); //Jouer infiniment la musique-----------
-	if (playingMusic=-1)
+	if (playingMusic == -1)
 		printf("%s", Mix_GetError());
 	else
 		musicIsPlaying = true;
 
 	while (continuer)
 	{
-		SDL_PollEvent(&event);
 		current_time = SDL_GetTicks();
 		ellapsed_time = current_time - last_time;
 		last_time = current_time;
 
-		switch (event.type)
+		// Handle every pending event once; with no new event, nothing is handled again
+		while (SDL_PollEvent(&event))
 		{
-		case SDL_QUIT:
-			ExitProgram(continuer, musique, camera);
-			break;
-
-		case SDL_KEYDOWN:
-			switch (event.key.keysym.sym)
-
+			switch (event.type)
 			{
-
-			case SDLK_m:
-				musicIsPlaying = toggleMusic(musicIsPlaying);
+			case SDL_QUIT:
+				continuer = 0; // leave the loop; cleanup runs after it
 				break;
 
-			case SDLK_ESCAPE:
-				ExitProgram(continuer, musique, camera);
+			case SDL_KEYDOWN:
+				switch (event.key.keysym.sym)
+
+				{
+
+				case SDLK_m:
+					musicIsPlaying = toggleMusic(musicIsPlaying);
+					break;
+
+				case SDLK_ESCAPE:
+					continuer = 0; // leave the loop; cleanup runs after it
+					break;
+					//					case SDLK_UP:
+					////						angleRotationX++;
+					////						if (angleRotationX == 360) angleRotationX = 0;
+					//
+					//							break;
+					//					case SDLK_DOWN:
+					////						angleRotationX--;
+					////						if (angleRotationX < 0) angleRotationX = 360;
+					//						break;
+					//					case SDLK_LEFT:
+					//						//if ((event.key.keysym.mod & KMOD_LSHIFT) == KMOD_LSHIFT)
+					//		//				{
+					//		//					angle1++;
+					//		//					if (angle1 > 90)
+					//		//					angle1 = 90;
+					//		//				}
+					//		//				else
+					//		//				{
+					//		//					angle2++;
+					//		//					if (angle2 > 90)
+					//		//					angle2 = 90;
+					//		//				}
+					//						angleRotationY++;
+					//						if (angleRotationY == 360) angleRotationY = 0;
+					//						break;
+
+					//					case SDLK_RIGHT:
+					//						angleRotationY--;
+					//						if (angleRotationY < 0) angleRotationY = 360;
+					//						break;
+
+				default:
+					//std::cout << "key pushed unicode:" << event.key.keysym.unicode << "\n";
+					camera->OnKeyboard(event.key);
+					break;
+				}
 				break;
-				//					case SDLK_UP:
-				////						angleRotationX++;
-				////						if (angleRotationX == 360) angleRotationX = 0;
-				//
-				//							break;
-				//					case SDLK_DOWN:
-				////						angleRotationX--;
-				////						if (angleRotationX < 0) angleRotationX = 360;
-				//						break;
-				//					case SDLK_LEFT:
-				//						//if ((event.key.keysym.mod & KMOD_LSHIFT) == KMOD_LSHIFT)
-				//		//				{
-				//		//					angle1++;
-				//		//					if (angle1 > 90)
-				//		//					angle1 = 90;
-				//		//				}
-				//		//				else
-				//		//				{
-				//		//					angle2++;
-				//		//					if (angle2 > 90)
-				//		//					angle2 = 90;
-				//		//				}
-				//						angleRotationY++;
-				//						if (angleRotationY == 360) angleRotationY = 0;
-				//						break;
 
-				//					case SDLK_RIGHT:
-				//						angleRotationY--;
-				//						if (angleRotationY < 0) angleRotationY = 360;
-				//						break;
-
-			default:
-				//std::cout << "key pushed unicode:" << event.key.keysym.unicode << "\n";
+			case SDL_KEYUP:
 				camera->OnKeyboard(event.key);
 				break;
+
+			case SDL_MOUSEMOTION:
+				camera->OnMouseMotion(event.motion);
+				break;
+			case SDL_MOUSEBUTTONUP:
+			case SDL_MOUSEWHEEL:
+				camera->OnMouseWheel(event.wheel);
+				break;
 			}
-			break;
-
-		case SDL_KEYUP:
-			camera->OnKeyboard(event.key);
-			break;
-
-		case SDL_MOUSEMOTION:
-			camera->OnMouseMotion(event.motion);
-			break;
-		case SDL_MOUSEBUTTONUP:
-		case SDL_MOUSEWHEEL:
-			camera->OnMouseWheel(event.wheel);
-			break;
 		}
 
 		glMatrixMode(GL_PROJECTION);
@@ -267,6 +270,7 @@ int main(int argc, char **argv)
 		SDL_GL_SwapWindow(sdlWindow);
 	}
 
+	ExitProgram(musique, camera);
 	return 0;
 }
 
@@ -284,13 +288,12 @@ void Resize(int Width, int Height)
 	glMatrixMode(GL_MODELVIEW);
 }
 
-int ExitProgram(int continuer, Mix_Music *musique, FreeFlyCamera *camera)
+int ExitProgram(Mix_Music *musique, FreeFlyCamera *camera)
 {
-	continuer = 0;
 	Mix_FreeMusic(musique); //Liberation de la musique
 	Mix_CloseAudio();		//Fermeture de l'API
 	delete camera;
-	SDL_Quit(); //TODO: Bug when closing application
+	SDL_Quit(); // called once the main loop has stopped drawing
 	return EXIT_SUCCESS;
 }
 
