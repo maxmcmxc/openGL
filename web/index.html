@@ -1,0 +1,411 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>UFO escape</title>
+<meta name="claude:search" content="A 3D browser game ported from an OpenGL 1.2 and SDL2 project: explore a desert of sand, rock and grass with a hovering flying saucer, crates, a bunker, a water basin and a chain-link fence. Fly freely like the original, or walk with gravity and jumping to reach the UFO's green beam and escape. Works with keyboard and mouse or touch controls on a phone; first-person exploration game.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#07100a;--ink:#f1ead6;--green:#3d8b49;--lime:#7be08a;--sand:#d8c69c;--panel:rgba(7,16,10,.82)}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:16px/1.5 "Chakra Petch",system-ui,sans-serif;overflow:hidden;touch-action:none;-webkit-user-select:none;user-select:none}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
+button{font:inherit;color:inherit;cursor:pointer}
+#top{position:fixed;top:0;left:0;right:0;display:flex;gap:8px;align-items:center;padding:max(10px,env(safe-area-inset-top)) 12px 10px;pointer-events:none}
+#top h1{margin:0;font-size:18px;font-weight:700;letter-spacing:.02em;margin-right:auto;text-shadow:0 1px 3px #000}
+#top button{pointer-events:auto;min-height:40px;padding:0 14px;border-radius:20px;border:1px solid rgba(241,234,214,.25);background:var(--panel)}
+#top button[aria-pressed=true]{background:var(--green);border-color:var(--lime)}
+#hint{position:fixed;left:50%;bottom:max(14px,env(safe-area-inset-bottom));transform:translateX(-50%);font-size:14px;background:var(--panel);padding:6px 14px;border-radius:16px;pointer-events:none;width:max-content;max-width:min(94vw,560px);text-align:center}
+#cross{position:fixed;left:50%;top:50%;width:6px;height:6px;margin:-3px;border-radius:50%;background:var(--ink);opacity:.6;pointer-events:none}
+#overlay{position:fixed;inset:0;display:grid;place-items:center;padding:16px;background:radial-gradient(ellipse at 50% 30%,rgba(61,139,73,.35),rgba(7,16,10,.92) 70%)}
+#overlay[hidden]{display:none}
+.card{width:min(520px,100%);background:var(--panel);border:1px solid rgba(123,224,138,.3);border-radius:18px;padding:22px 22px 20px;box-shadow:0 20px 60px #000a;max-height:calc(100vh - 32px);overflow:auto}
+.card h2{margin:0 0 6px;font-size:38px;line-height:1.05;color:var(--lime)}
+.card p{margin:0 0 14px;color:var(--sand)}
+.keys{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 14px;margin:0 0 16px;font-size:15px}
+.keys b{color:var(--ink);font-weight:700;white-space:nowrap}
+.keys span{color:var(--sand)}
+.row{display:flex;gap:10px;flex-wrap:wrap}
+.row button{flex:1 1 140px;min-height:48px;border-radius:12px;border:1px solid var(--lime);background:var(--green);font-weight:700;font-size:17px}
+.row button.alt{background:transparent;border-color:rgba(241,234,214,.35)}
+#bar{height:6px;border-radius:3px;background:rgba(241,234,214,.15);overflow:hidden;margin:0 0 16px}
+#bar i{display:block;height:100%;width:0;background:var(--lime);transition:width .2s}
+small{display:block;margin-top:12px;color:rgba(216,198,156,.75);font-size:13px}
+#touch{display:none}
+.touch #touch{display:block}
+.touch #cross{display:none}
+#stick{position:fixed;width:120px;height:120px;margin:-60px;border-radius:50%;border:2px solid rgba(241,234,214,.35);background:rgba(7,16,10,.35);pointer-events:none;display:none}
+#stick i{position:absolute;left:50%;top:50%;width:52px;height:52px;margin:-26px;border-radius:50%;background:rgba(241,234,214,.55)}
+#btns{position:fixed;right:max(14px,env(safe-area-inset-right));bottom:max(54px,calc(env(safe-area-inset-bottom) + 44px));display:flex;flex-direction:column;gap:12px}
+#btns button{width:72px;height:72px;border-radius:50%;border:2px solid rgba(123,224,138,.6);background:rgba(61,139,73,.55);font-weight:700;font-size:15px;touch-action:none}
+#btns button[hidden]{display:none}
+@media (prefers-reduced-motion:reduce){#bar i{transition:none}}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="cross"></div>
+<div id="top">
+  <h1>UFO escape</h1>
+  <button id="mode" aria-pressed="false">Walk mode</button>
+  <button id="help">Help</button>
+</div>
+<div id="hint">Loading…</div>
+<div id="touch">
+  <div id="stick"><i></i></div>
+  <div id="btns">
+    <button id="bUp">Jump</button>
+    <button id="bDown" hidden>Down</button>
+  </div>
+</div>
+<div id="overlay">
+  <div class="card">
+    <h2>UFO escape</h2>
+    <p id="intro">Fly around the desert like in the original game, or switch to walk mode: get past the fence and step into the saucer's green beam to escape.</p>
+    <div id="bar"><i></i></div>
+    <div class="keys" id="keys"></div>
+    <div class="row">
+      <button id="playFly" disabled>Fly (original)</button>
+      <button id="playWalk" class="alt" disabled>Walk to the UFO</button>
+    </div>
+    <small>Ported from the OpenGL/SDL2 project: the scene was recorded from the original C++ drawing code. The character's face is a drawn stand-in, and there is no music.</small>
+  </div>
+</div>
+<script>
+{
+const $ = id => document.getElementById(id);
+const cv = $('c'), hint = $('hint'), overlay = $('overlay');
+const isTouch = matchMedia('(pointer:coarse)').matches || 'ontouchstart' in window;
+if (isTouch) document.body.classList.add('touch');
+
+$('keys').innerHTML = (isTouch ? [
+  ['Left thumb', 'drag anywhere on the left half to move'],
+  ['Right thumb', 'drag on the right half to look around'],
+  ['Jump / Up', 'jump in walk mode, rise in fly mode'],
+  ['Down', 'descend in fly mode']
+] : [
+  ['W A S D', 'move (Z Q S D on a French keyboard, arrows too)'],
+  ['Mouse', 'look around (click the game to capture the mouse)'],
+  ['Space', 'jump, or rise in fly mode'],
+  ['C / wheel', 'descend, or wheel up/down in fly mode'],
+  ['Shift', 'run (×10 speed in fly mode, as in the original)'],
+  ['Esc', 'release the mouse']
+]).map(([k, v]) => `<b>${k}</b><span>${v}</span>`).join('');
+
+/* ---------- WebGL setup ---------- */
+const gl = cv.getContext('webgl2', {alpha: false, antialias: true});
+if (!gl) { hint.textContent = 'This browser does not support WebGL 2.'; throw 0; }
+const vs = `#version 300 es
+in vec3 p; in vec2 t; in vec4 c; uniform mat4 mvp; out vec2 vt; out vec4 vc;
+void main(){ vt=t; vc=c; gl_Position=mvp*vec4(p,1.); }`;
+const fs = `#version 300 es
+precision mediump float; in vec2 vt; in vec4 vc; uniform sampler2D tex; uniform bool useTex; out vec4 o;
+void main(){ o = useTex ? vc*texture(tex,vt) : vc; }`;
+function sh(type, src) { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); return s; }
+const prog = gl.createProgram();
+gl.attachShader(prog, sh(gl.VERTEX_SHADER, vs)); gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, fs));
+gl.bindAttribLocation(prog, 0, 'p'); gl.bindAttribLocation(prog, 1, 't'); gl.bindAttribLocation(prog, 2, 'c');
+gl.linkProgram(prog); gl.useProgram(prog);
+const uMvp = gl.getUniformLocation(prog, 'mvp'), uUse = gl.getUniformLocation(prog, 'useTex');
+gl.enable(gl.DEPTH_TEST);
+gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+gl.clearColor(0, 0, 0, 1); // the original clears to black
+
+/* ---------- loading ---------- */
+const texFiles = {caisse:'jpg',sand40:'jpg',sand41:'jpg',sol:'jpg',rock:'png',grass:'jpg',fence2:'png',fence4:'png',soucoupe:'jpg',halo:'png',grind:'jpg'};
+let loaded = 0; const total = Object.keys(texFiles).length + 1;
+function progress() { loaded++; $('bar').firstChild.style.width = (100 * loaded / total) + '%'; }
+
+function makeTex(src) {
+  const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t);
+  gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true); // the original flipped each image on load
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, src);
+  gl.generateMipmap(gl.TEXTURE_2D);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  return t;
+}
+function loadImg(name) {
+  return new Promise((ok, no) => { const i = new Image(); i.onload = () => { progress(); ok(i); }; i.onerror = () => no(name); i.src = `tex/${name}.${texFiles[name]}`; });
+}
+function drawnFace() { // stand-in for the original photo texture, wrapped around the head cylinder
+  const c = document.createElement('canvas'); c.width = 512; c.height = 256; const x = c.getContext('2d');
+  x.fillStyle = '#8a6a3c'; x.fillRect(0, 0, 512, 256);
+  x.fillStyle = '#6f5430'; for (let i = 0; i < 60; i++) { x.fillRect((i * 97) % 512, (i * 53) % 90, 10, 50); }
+  x.fillStyle = '#e2a983'; x.beginPath(); x.ellipse(256, 150, 82, 98, 0, 0, 7); x.fill();
+  x.fillStyle = '#8a6a3c'; x.fillRect(170, 40, 172, 38);
+  x.fillStyle = '#fff'; x.beginPath(); x.ellipse(226, 132, 16, 11, 0, 0, 7); x.ellipse(286, 132, 16, 11, 0, 0, 7); x.fill();
+  x.fillStyle = '#1c2a1e'; x.beginPath(); x.arc(228, 133, 6, 0, 7); x.arc(288, 133, 6, 0, 7); x.fill();
+  x.strokeStyle = '#7a3b2a'; x.lineWidth = 6; x.lineCap = 'round';
+  x.beginPath(); x.moveTo(256, 145); x.lineTo(250, 172); x.lineTo(262, 174); x.stroke();
+  x.beginPath(); x.arc(256, 186, 30, .2, Math.PI - .2); x.stroke();
+  return c;
+}
+
+let batches = [], colTris = [];
+const grid = new Map(); const G = 2;
+function cellKey(i, j) { return i * 10007 + j; }
+
+async function load() {
+  const sceneP = fetch('scene.json').then(r => r.json()).then(j => { progress(); return j; });
+  const names = Object.keys(texFiles);
+  const imgs = await Promise.all(names.map(loadImg));
+  const scene = await sceneP;
+  const texById = scene.textures.map(n => {
+    if (n === 'swayze2') return makeTex(drawnFace());
+    const k = names.indexOf(n); return k < 0 ? null : makeTex(imgs[k]);
+  });
+  for (const b of scene.batches) {
+    const vao = gl.createVertexArray(); gl.bindVertexArray(vao);
+    const buf = (data, loc, size, type, norm) => {
+      const bo = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, bo); gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
+      gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, size, type, norm, 0, 0);
+    };
+    buf(new Float32Array(b.pos), 0, 3, gl.FLOAT, false);
+    buf(new Float32Array(b.uv), 1, 2, gl.FLOAT, false);
+    buf(new Uint8Array(b.col), 2, 4, gl.UNSIGNED_BYTE, true);
+    batches.push({vao, n: b.pos.length / 3, tex: b.tex ? texById[b.tex] : null, blend: b.blend, depthWrite: b.depthWrite});
+    if (!b.blend) addCollision(b.pos);
+  }
+}
+
+/* ---------- collision: vertical ray casts against the recorded opaque triangles ---------- */
+function addCollision(p) {
+  for (let i = 0; i < p.length; i += 9) {
+    const t = p.slice(i, i + 9);
+    const cx = (t[0] + t[3] + t[6]) / 3, cy = (t[1] + t[4] + t[7]) / 3, cz = (t[2] + t[5] + t[8]) / 3;
+    if (cx > 1.3 && cx < 6.7 && cz > -2.7 && cz < 2.7 && cy > 2.3) continue; // skip the saucer and its beam
+    const area = (t[3] - t[0]) * (t[8] - t[2]) - (t[6] - t[0]) * (t[5] - t[2]);
+    if (Math.abs(area) < 1e-6) continue; // vertical faces cannot be stood on
+    const id = colTris.push(t) - 1;
+    const x0 = Math.floor(Math.min(t[0], t[3], t[6]) / G), x1 = Math.floor(Math.max(t[0], t[3], t[6]) / G);
+    const z0 = Math.floor(Math.min(t[2], t[5], t[8]) / G), z1 = Math.floor(Math.max(t[2], t[5], t[8]) / G);
+    for (let a = x0; a <= x1; a++) for (let b = z0; b <= z1; b++) {
+      const k = cellKey(a, b); if (!grid.has(k)) grid.set(k, []); grid.get(k).push(id);
+    }
+  }
+}
+function heightsAt(x, z) { // all surface heights under (x, z)
+  const out = [], list = grid.get(cellKey(Math.floor(x / G), Math.floor(z / G))) || [];
+  for (const id of list) {
+    const t = colTris[id];
+    const d = (t[5] - t[8]) * (t[0] - t[6]) + (t[6] - t[3]) * (t[2] - t[8]);
+    const a = ((t[5] - t[8]) * (x - t[6]) + (t[6] - t[3]) * (z - t[8])) / d;
+    const b = ((t[8] - t[2]) * (x - t[6]) + (t[0] - t[6]) * (z - t[8])) / d;
+    const c = 1 - a - b;
+    if (a >= -1e-4 && b >= -1e-4 && c >= -1e-4) out.push(a * t[1] + b * t[4] + c * t[7]);
+  }
+  return out;
+}
+
+/* ---------- camera and player ---------- */
+const EYE = 2.4, STEP = 0.7, BODY = 2.2, GRAV = 28, JUMP = 12.5;
+const SPAWN_FLY = {x: 0, y: 0, z: 2, theta: 0, phi: 0};      // FreeFlyCamera(Vector3D(0,0,2))
+const SPAWN_WALK = {x: 11, z: 70, theta: 180, phi: -8};       // on the grass, behind the crates
+const s = {mode: 'fly', x: 0, y: 0, z: 2, theta: 0, phi: 0, vy: 0, onGround: false, vert: 0, vertT: 0, won: false, t0: 0, beam: 0};
+const keys = new Set(); const stick = {x: 0, y: 0}; let btnUp = false, btnDown = false, started = false;
+
+function groundBelow(x, z, feet) {
+  let g = -Infinity, blocked = false;
+  for (const h of heightsAt(x, z)) {
+    if (h <= feet + STEP) g = Math.max(g, h);
+    else if (h < feet + BODY) blocked = true;
+  }
+  return {g, blocked};
+}
+function spawnWalk() {
+  Object.assign(s, {mode: 'walk', x: SPAWN_WALK.x, z: SPAWN_WALK.z, theta: SPAWN_WALK.theta, phi: SPAWN_WALK.phi, vy: 0, won: false, beam: 0, t0: performance.now()});
+  s.y = Math.max(...heightsAt(s.x, s.z), 0) + EYE;
+}
+function spawnFly() { Object.assign(s, {mode: 'fly', ...SPAWN_FLY, vy: 0, won: false, beam: 0}); }
+function setMode(m) {
+  m === 'walk' ? spawnWalk() : spawnFly();
+  $('mode').setAttribute('aria-pressed', m === 'walk');
+  $('mode').textContent = m === 'walk' ? 'Fly mode' : 'Walk mode';
+  $('bUp').textContent = m === 'walk' ? 'Jump' : 'Up';
+  $('bDown').hidden = m === 'walk';
+  hint.textContent = m === 'walk' ? 'Get past the fence and step into the green beam under the saucer' : 'Fly mode: the original free-fly camera';
+}
+
+function update(dt) {
+  const k = c => keys.has(c);
+  let fwd = (k('KeyW') || k('ArrowUp') ? 1 : 0) - (k('KeyS') || k('ArrowDown') ? 1 : 0) - stick.y;
+  let side = (k('KeyA') || k('ArrowLeft') ? 1 : 0) - (k('KeyD') || k('ArrowRight') ? 1 : 0) - stick.x;
+  const boost = k('ShiftLeft') || k('ShiftRight');
+  const th = s.theta * Math.PI / 180, ph = s.phi * Math.PI / 180;
+  if (s.mode === 'fly') {
+    // FreeFlyCamera::animate: speed 0.01 units per ms, ×10 with boost
+    const sp = (boost ? 0.1 : 0.01) * dt * 1000;
+    const f = [Math.cos(ph) * Math.sin(th), Math.sin(ph), Math.cos(ph) * Math.cos(th)];
+    const l = [Math.cos(th), 0, -Math.sin(th)]; // up × forward, normalised
+    s.x += (f[0] * fwd + l[0] * side) * sp; s.y += f[1] * fwd * sp; s.z += (f[2] * fwd + l[2] * side) * sp;
+    if (s.vertT > 0) { s.vertT -= dt * 1000; s.y += s.vert * sp; }
+    s.y += ((k('Space') || btnUp ? 1 : 0) - (k('KeyC') || btnDown ? 1 : 0)) * sp;
+    return;
+  }
+  if (s.won) { s.beam += dt; s.y += dt * 4; s.theta += dt * 40; return; }
+  const inWater = Math.hypot(s.x - 20, s.z - 30) < 22 && s.y - EYE < 0;
+  const sp = (boost ? 11 : 6.5) * (inWater ? 0.6 : 1) * dt;
+  const len = Math.hypot(fwd, side); if (len > 1) { fwd /= len; side /= len; }
+  const dx = (Math.sin(th) * fwd + Math.cos(th) * side) * sp, dz = (Math.cos(th) * fwd - Math.sin(th) * side) * sp;
+  const steps = Math.max(1, Math.ceil(Math.hypot(dx, dz) / 0.2));
+  for (let i = 0; i < steps; i++) {
+    const feet = s.y - EYE;
+    for (const [mx, mz] of [[dx / steps, 0], [0, dz / steps]]) {
+      const nx = s.x + mx, nz = s.z + mz;
+      const crossesFence = (s.z - 3) * (nz - 3) <= 0 && nz !== s.z && nx > -7.3 && nx < 40.3 && feet < 10;
+      const nearFence = Math.abs(nz - 3) < 0.35 && nx > -7.3 && nx < 40.3 && feet < 10;
+      if (crossesFence || nearFence) continue;
+      if (groundBelow(nx, nz, feet).blocked) continue;
+      s.x = nx; s.z = nz;
+    }
+  }
+  const wantUp = k('Space') || btnUp;
+  if (inWater) { s.vy = Math.max(s.vy - GRAV * 0.25 * dt, -3); if (wantUp) s.vy = 4; }
+  else { s.vy -= GRAV * dt; if (wantUp && s.onGround) s.vy = JUMP; }
+  s.y += s.vy * dt;
+  const {g} = groundBelow(s.x, s.z, s.y - EYE);
+  s.onGround = false;
+  if (s.y - EYE < g) { s.y = g + EYE; if (s.vy < 0) s.vy = 0; s.onGround = true; }
+  if (s.y < -45) { spawnWalk(); hint.textContent = 'You fell off the world. Back to the start.'; }
+  if (Math.hypot(s.x - 4, s.z) < 2.2 && s.y - EYE < 8.5) {
+    s.won = true; s.vy = 0;
+    const secs = ((performance.now() - s.t0) / 1000).toFixed(1);
+    hint.textContent = `Beamed up! You escaped in the UFO in ${secs} s`;
+    setTimeout(() => { if (s.won) { showOverlay(`You escaped in the UFO in ${secs} seconds. Play again?`); } }, 3500);
+  }
+}
+
+/* ---------- matrices ---------- */
+function perspective(fovy, a, n, f) {
+  const t = 1 / Math.tan(fovy * Math.PI / 360), nf = 1 / (n - f);
+  return [t / a, 0, 0, 0, 0, t, 0, 0, 0, 0, (f + n) * nf, -1, 0, 0, 2 * f * n * nf, 0];
+}
+function lookAt(e, c) {
+  let fx = c[0] - e[0], fy = c[1] - e[1], fz = c[2] - e[2]; let l = Math.hypot(fx, fy, fz); fx /= l; fy /= l; fz /= l;
+  let sx = -fz, sy = 0, sz = fx; l = Math.hypot(sx, sz); sx /= l; sz /= l; // f × up
+  const ux = sy * fz - sz * fy, uy = sz * fx - sx * fz, uz = sx * fy - sy * fx;
+  return [sx, ux, -fx, 0, sy, uy, -fy, 0, sz, uz, -fz, 0,
+    -(sx * e[0] + sy * e[1] + sz * e[2]), -(ux * e[0] + uy * e[1] + uz * e[2]), fx * e[0] + fy * e[1] + fz * e[2], 1];
+}
+function mul(a, b) { const r = new Array(16); for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) { let v = 0; for (let k = 0; k < 4; k++) v += a[k * 4 + j] * b[i * 4 + k]; r[i * 4 + j] = v; } return r; }
+
+function draw() {
+  const dpr = Math.min(devicePixelRatio || 1, 2), w = Math.round(cv.clientWidth * dpr), h = Math.round(cv.clientHeight * dpr);
+  if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
+  gl.viewport(0, 0, w, h);
+  gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+  const th = s.theta * Math.PI / 180, ph = s.phi * Math.PI / 180;
+  const e = [s.x, s.y, s.z], c = [s.x + Math.cos(ph) * Math.sin(th), s.y + Math.sin(ph), s.z + Math.cos(ph) * Math.cos(th)];
+  gl.uniformMatrix4fv(uMvp, false, mul(perspective(70, w / h, 0.2, 1000), lookAt(e, c)));
+  for (const b of batches) { // same order and blend/depth state as the original frame
+    gl.bindVertexArray(b.vao);
+    if (b.tex) { gl.bindTexture(gl.TEXTURE_2D, b.tex); gl.uniform1i(uUse, 1); } else gl.uniform1i(uUse, 0);
+    b.blend ? gl.enable(gl.BLEND) : gl.disable(gl.BLEND);
+    gl.depthMask(b.depthWrite);
+    gl.drawArrays(gl.TRIANGLES, 0, b.n);
+  }
+  gl.depthMask(true);
+}
+
+let last = performance.now();
+function frame(now) {
+  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  if (started) update(dt);
+  draw();
+  requestAnimationFrame(frame);
+}
+
+/* ---------- input ---------- */
+function look(dx, dy, sens) {
+  s.theta -= dx * sens; s.phi = Math.max(-89, Math.min(89, s.phi - dy * sens));
+}
+addEventListener('keydown', e => {
+  if (!started) return;
+  let code = e.code;
+  if (e.key === 'z' || e.key === 'Z') code = 'KeyW';
+  if (e.key === 'q' || e.key === 'Q') code = 'KeyA';
+  keys.add(code);
+  if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
+});
+addEventListener('keyup', e => {
+  keys.delete(e.code);
+  if (e.key === 'z' || e.key === 'Z') keys.delete('KeyW');
+  if (e.key === 'q' || e.key === 'Q') keys.delete('KeyA');
+});
+addEventListener('blur', () => keys.clear());
+cv.addEventListener('wheel', e => { // FreeFlyCamera::OnMouseWheel: 250 ms of vertical motion
+  if (s.mode !== 'fly') return; e.preventDefault(); s.vertT = 250; s.vert = e.deltaY < 0 ? 1 : -1;
+}, {passive: false});
+
+// mouse: pointer lock when allowed, drag-to-look otherwise
+let dragging = false;
+cv.addEventListener('mousedown', () => {
+  if (!started || isTouch) return;
+  dragging = true;
+  try { const p = cv.requestPointerLock(); if (p && p.catch) p.catch(() => {}); } catch (_) {}
+});
+addEventListener('mouseup', () => dragging = false);
+addEventListener('mousemove', e => {
+  if (!started || isTouch) return;
+  if (document.pointerLockElement === cv || dragging) look(e.movementX, e.movementY, 0.2);
+});
+
+// touch: left half is a floating joystick, right half drags the view
+const stickEl = $('stick'), knob = stickEl.firstChild; let stickId = null, lookId = null, sx0 = 0, sy0 = 0, lx = 0, ly = 0;
+cv.addEventListener('pointerdown', e => {
+  if (!started || e.pointerType === 'mouse') return;
+  cv.setPointerCapture(e.pointerId);
+  if (e.clientX < innerWidth / 2 && stickId === null) {
+    stickId = e.pointerId; sx0 = e.clientX; sy0 = e.clientY;
+    stickEl.style.left = sx0 + 'px'; stickEl.style.top = sy0 + 'px'; stickEl.style.display = 'block';
+  } else if (lookId === null) { lookId = e.pointerId; lx = e.clientX; ly = e.clientY; }
+});
+cv.addEventListener('pointermove', e => {
+  if (e.pointerId === stickId) {
+    let dx = (e.clientX - sx0) / 50, dy = (e.clientY - sy0) / 50; const l = Math.hypot(dx, dy); if (l > 1) { dx /= l; dy /= l; }
+    stick.x = dx; stick.y = dy; knob.style.transform = `translate(${dx * 34}px,${dy * 34}px)`;
+  } else if (e.pointerId === lookId) { look(e.clientX - lx, e.clientY - ly, 0.3); lx = e.clientX; ly = e.clientY; }
+});
+const endPtr = e => {
+  if (e.pointerId === stickId) { stickId = null; stick.x = stick.y = 0; stickEl.style.display = 'none'; knob.style.transform = ''; }
+  if (e.pointerId === lookId) lookId = null;
+};
+cv.addEventListener('pointerup', endPtr); cv.addEventListener('pointercancel', endPtr);
+for (const [id, set] of [['bUp', v => btnUp = v], ['bDown', v => btnDown = v]]) {
+  const b = $(id);
+  b.addEventListener('pointerdown', e => { e.preventDefault(); set(true); });
+  for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) b.addEventListener(ev, () => set(false));
+}
+
+/* ---------- menus ---------- */
+function showOverlay(text) {
+  if (text) $('intro').textContent = text;
+  overlay.hidden = false; started = false; keys.clear();
+  if (document.pointerLockElement) document.exitPointerLock();
+}
+function play(m) { overlay.hidden = true; started = true; setMode(m); last = performance.now(); }
+$('playFly').onclick = () => play('fly');
+$('playWalk').onclick = () => play('walk');
+$('mode').onclick = () => { if (!started) return; setMode(s.mode === 'walk' ? 'fly' : 'walk'); $('mode').blur(); };
+$('help').onclick = () => showOverlay();
+
+// keep the view across a page update
+window.claude?.hot?.snapshot?.(() => ({mode: s.mode, x: s.x, y: s.y, z: s.z, theta: s.theta, phi: s.phi, started}));
+
+load().then(() => {
+  $('playFly').disabled = $('playWalk').disabled = false;
+  hint.textContent = isTouch ? 'Pick a mode to start' : 'Pick a mode to start. Click the game to capture the mouse.';
+  const restore = d => {
+    if (d && d.started) { play(d.mode); Object.assign(s, {x: d.x, y: d.y, z: d.z, theta: d.theta, phi: d.phi}); }
+  };
+  window.claude?.hot?.ready ? window.claude.hot.ready(restore) : restore(window.claude?.hot?.data);
+  requestAnimationFrame(frame);
+}).catch(err => { hint.textContent = 'Could not load the game files (' + err + ').'; });
+}
+</script>
+</body>
+</html>
