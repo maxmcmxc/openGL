@@ -13,11 +13,17 @@ space : jump
 Use the mouse to move  
 
 ## Build
-### Prerequisite
-MinGW
+### Windows
+Prerequisite: MinGW
 
-### Build command
-mingw32-make
+Build command: `mingw32-make`
+
+### Linux
+Prerequisites (Debian/Ubuntu):  
+`sudo apt install g++ make libsdl2-dev libsdl2-mixer-dev libsdl2-image-dev freeglut3-dev libglew-dev libglu1-mesa-dev`
+
+Build command: `make build-and-copy` (copies textures and sounds next to the binary)
 
 ## Launching the game
-Release/game.exe
+Windows: Release/game.exe  
+Linux: ./Release/game (or `make run`)

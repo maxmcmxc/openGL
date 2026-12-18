@@ -20,7 +20,7 @@
 #include <iostream>
 #include "Character/character.h"
 using namespace std;
-int ExitProgram(int continuer, Mix_Music *musique, FreeFlyCamera *camera);
+int ExitProgram(Mix_Music *musique, FreeFlyCamera *camera);
 bool toggleMusic(bool musicIsPlaying);
 
 //TODO: For resources allocated by the application, see if static textures are only loaded once or if its are loaded each time
@@ -97,7 +97,7 @@ int main(int argc, char **argv)
 		switch (event.type)
 		{
 		case SDL_QUIT:
-			ExitProgram(continuer, musique, camera);
+			continuer = 0; // leave the loop; cleanup runs after it
 			break;
 
 		case SDL_KEYDOWN:
@@ -110,7 +110,7 @@ int main(int argc, char **argv)
 				break;
 
 			case SDLK_ESCAPE:
-				ExitProgram(continuer, musique, camera);
+				continuer = 0; // leave the loop; cleanup runs after it
 				break;
 				//					case SDLK_UP:
 				////						angleRotationX++;
@@ -267,6 +267,7 @@ int main(int argc, char **argv)
 		SDL_GL_SwapWindow(sdlWindow);
 	}
 
+	ExitProgram(musique, camera);
 	return 0;
 }
 
@@ -284,13 +285,12 @@ void Resize(int Width, int Height)
 	glMatrixMode(GL_MODELVIEW);
 }
 
-int ExitProgram(int continuer, Mix_Music *musique, FreeFlyCamera *camera)
+int ExitProgram(Mix_Music *musique, FreeFlyCamera *camera)
 {
-	continuer = 0;
 	Mix_FreeMusic(musique); //Liberation de la musique
 	Mix_CloseAudio();		//Fermeture de l'API
 	delete camera;
-	SDL_Quit(); //TODO: Bug when closing application
+	SDL_Quit(); // called once the main loop has stopped drawing
 	return EXIT_SUCCESS;
 }
 
